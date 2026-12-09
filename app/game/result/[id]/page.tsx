@@ -30,6 +30,7 @@ interface GameDetail {
   id: string;
   playedAt: string;
   punishmentAmount: number;
+  mode?: string;
   gamePlayers: Array<{
     id: string;
     playerId: string;
@@ -107,6 +108,7 @@ export default function GameResultPage({
     const losers = sorted.filter((gp) => gp.isLoser);
     const lines = [
       "🏀 *SHOOT & SUFFER* 🏀",
+      ...(game.mode === "pay_per_miss" ? ["🎯 Mode: Pay Per Miss"] : []),
       "",
       `🏆 Juara: *${winners.join(", ") || "-"}*`,
       ...losers.map(
@@ -153,6 +155,7 @@ export default function GameResultPage({
       players: shuffledPlayers,
       punishmentAmount: game.punishmentAmount,
       shootingMode: "round_by_round",
+      gameMode: game.mode === "pay_per_miss" ? "pay_per_miss" : "classic",
     });
     router.push("/game/play");
   };
@@ -239,6 +242,11 @@ export default function GameResultPage({
           <Dumbbell className="w-3.5 h-3.5" />
           {losers.length > 1 ? "The Push-up Crew" : "Today's Victim"}
         </div>
+        {game.mode === "pay_per_miss" && (
+          <p className="text-xs font-bold text-hoop-orange">
+            Pay Per Miss · {game.punishmentAmount / 3} push-ups per missed shot
+          </p>
+        )}
 
         <div>
           <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-rose-400">
@@ -448,6 +456,7 @@ export default function GameResultPage({
           gameId={game.id}
           initialPlayers={game.gamePlayers}
           initialPunishment={game.punishmentAmount}
+          gameMode={game.mode}
           adminPin={verifiedAdminPin}
           onSuccess={() => {
             setIsEditModalOpen(false);

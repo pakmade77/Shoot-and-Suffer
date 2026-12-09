@@ -23,7 +23,8 @@ model Game {
   id               String       @id @default(cuid())
   playedAt         DateTime     @default(now())
   punishmentAmount Int          @default(10)
-  createdAt        DateTime     @default(now())
+  mode             String       @default("classic")
+  createdAt       DateTime     @default(now())
   gamePlayers      GamePlayer[]
 }
 

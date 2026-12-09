@@ -1,3 +1,31 @@
+export type GameMode = "classic" | "pay_per_miss";
+
+export const GAME_MODE_LABELS: Record<GameMode, string> = {
+  classic: "Classic",
+  pay_per_miss: "Pay Per Miss",
+};
+
+/** Punishment presets for Pay Per Miss (multiples of 3 so each miss is a whole number). */
+export const PAY_PER_MISS_PRESETS = [9, 15, 30];
+
+export function parseGameMode(value: unknown): GameMode {
+  return value === "pay_per_miss" ? "pay_per_miss" : "classic";
+}
+
+/**
+ * Push-ups owed by a non-winner.
+ * - classic: the full punishment.
+ * - pay_per_miss: each missed regular shot costs 1/3 of the punishment
+ *   (9 → 3 per miss, 15 → 5, 30 → 10), so hitting all 3 costs 0.
+ */
+export function getLoserPushups(mode: GameMode, punishmentAmount: number, regularScore: number): number {
+  if (mode === "pay_per_miss") {
+    const misses = Math.max(0, 3 - regularScore);
+    return Math.round((punishmentAmount * misses) / 3);
+  }
+  return punishmentAmount;
+}
+
 export interface ShotInput {
   playerId: string;
   shot1: boolean;
@@ -28,14 +56,15 @@ export interface CalculatedGamePlayer {
  * - Each player gets a score (0-3).
  * - Highest score => Winner (if multiple share max, all are winners).
  * - Lowest score => Loser (if multiple share min, all are losers).
- * - All losers receive the full game punishment amount.
+ * - Losers' push-ups depend on the mode (see getLoserPushups).
  * - If Sudden Death occurred (when all players scored 0 in regular shots),
  *   players who made the sudden death shot win, and those who missed lose.
  */
 export function calculateGameResults(
   shots: ShotInput[],
   punishmentAmount: number,
-  suddenDeath?: SuddenDeathInput
+  suddenDeath?: SuddenDeathInput,
+  mode: GameMode = "classic"
 ): CalculatedGamePlayer[] {
   if (!shots || shots.length < 1) {
     throw new Error("Game must have at least 1 player");
@@ -50,7 +79,7 @@ export function calculateGameResults(
       const regularScore = (s.shot1 ? 1 : 0) + (s.shot2 ? 1 : 0) + (s.shot3 ? 1 : 0);
       const totalScore = isWinner ? regularScore + 1 : regularScore;
       const rank = isWinner ? 1 : 2;
-      const pushupAmountFinal = isLoser ? punishmentAmount : 0;
+      const pushupAmountFinal = isLoser ? getLoserPushups(mode, punishmentAmount, regularScore) : 0;
 
       return {
         playerId: s.playerId,
@@ -97,7 +126,7 @@ export function calculateGameResults(
     // Everyone else who did not get the highest score must do push-ups
     const isLoser = !isWinner;
     const rank = rankMap.get(p.playerId) || 1;
-    const pushups = isLoser ? punishmentAmount : 0;
+    const pushups = isLoser ? getLoserPushups(mode, punishmentAmount, p.totalScore) : 0;
 
     return {
       playerId: p.playerId,

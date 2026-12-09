@@ -1,28 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getTimeframeDateRange, Timeframe } from "@/lib/calculations";
+import { getTimeframeDateRange, parseGameMode, Timeframe } from "@/lib/calculations";
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const timeframe = (searchParams.get("timeframe") || "all") as Timeframe;
 
-    const startDate = getTimeframeDateRange(timeframe);
+    const mode = parseGameMode(searchParams.get("mode"));
 
-    // Fetch players with their game history within timeframe
+    const startDate = getTimeframeDateRange(timeframe);
+    const gameFilter = {
+      mode,
+      ...(startDate ? { playedAt: { gte: startDate } } : {}),
+    };
+
+    // Fetch players with their game history within timeframe, for this mode only
     const players = await db.player.findMany({
       where: { active: true },
       include: {
         gamePlayers: {
-          where: startDate
-            ? {
-                game: {
-                  playedAt: {
-                    gte: startDate,
-                  },
-                },
-              }
-            : undefined,
+          where: { game: gameFilter },
           include: {
             game: true,
           },
@@ -87,20 +85,13 @@ export async function GET(req: NextRequest) {
       }));
 
     // Total metrics for summary banner
-    const totalGamesCount = await db.game.count({
-      where: startDate
-        ? {
-            playedAt: {
-              gte: startDate,
-            },
-          }
-        : undefined,
-    });
+    const totalGamesCount = await db.game.count({ where: gameFilter });
 
     const totalPushupsSum = statsList.reduce((sum, p) => sum + p.totalPushups, 0);
 
     return NextResponse.json({
       timeframe,
+      mode,
       championship,
       pushupKings,
       todayChampion: championship.length > 0 ? championship[0] : null,

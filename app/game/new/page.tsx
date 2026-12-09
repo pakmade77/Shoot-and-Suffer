@@ -19,6 +19,7 @@ import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { PlayerShuffleModal } from "@/components/game/PlayerShuffleModal";
 import { sounds } from "@/lib/sound";
 import { saveGameSetup } from "@/lib/gameSession";
+import { GameMode, PAY_PER_MISS_PRESETS } from "@/lib/calculations";
 import Link from "next/link";
 
 interface Player {
@@ -38,6 +39,7 @@ export default function NewGamePage() {
   const [isCustomPunishment, setIsCustomPunishment] = useState<boolean>(false);
   const [customAmount, setCustomAmount] = useState<number>(20);
   const [shootingMode, setShootingMode] = useState<"round_by_round" | "consecutive">("round_by_round");
+  const [gameMode, setGameMode] = useState<GameMode>("classic");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isShuffleModalOpen, setIsShuffleModalOpen] = useState(false);
@@ -137,15 +139,46 @@ export default function NewGamePage() {
       players: shuffledPlayers,
       punishmentAmount,
       shootingMode,
+      gameMode,
     });
 
     router.push("/game/play");
   };
 
-  const punishmentPresets = [
+  const classicPresets = [
     { amount: 5, label: "5 PUSH-UPS", tag: "Light Coffee", desc: "For casual morning warmup" },
     { amount: 10, label: "10 PUSH-UPS", tag: "Standard Tax", desc: "The office league classic" },
     { amount: 15, label: "15 PUSH-UPS", tag: "Brutal Burn", desc: "High stakes, total arm trembling" },
+  ];
+  const payPerMissTags = ["Warm Tax", "Brutal Burn", "Hospital Mode"];
+  const payPerMissPresets = PAY_PER_MISS_PRESETS.map((amount, i) => ({
+    amount,
+    label: `${amount} PUSH-UPS`,
+    tag: payPerMissTags[i] ?? "Pay Per Miss",
+    desc: `${amount / 3} push-ups per missed shot`,
+  }));
+  const isPayPerMiss = gameMode === "pay_per_miss";
+  const punishmentPresets = isPayPerMiss ? payPerMissPresets : classicPresets;
+
+  const handleSelectGameMode = (mode: GameMode) => {
+    if (mode === gameMode) return;
+    sounds.playClick();
+    setGameMode(mode);
+    setIsCustomPunishment(false);
+    setPunishmentAmount(mode === "pay_per_miss" ? PAY_PER_MISS_PRESETS[0] : 10);
+  };
+
+  const gameModeOptions: Array<{ mode: GameMode; title: string; desc: string }> = [
+    {
+      mode: "classic",
+      title: "Classic",
+      desc: "Everyone except the top scorer pays the full push-up tax.",
+    },
+    {
+      mode: "pay_per_miss",
+      title: "Pay Per Miss",
+      desc: "Top scorer is free. Everyone else pays only for the shots they missed.",
+    },
   ];
 
   const getIntensityInfo = (amount: number) => {
@@ -323,7 +356,11 @@ export default function NewGamePage() {
               <h2 className="text-lg font-black uppercase text-white tracking-wide">
                 Select Punishment
               </h2>
-              <p className="text-xs text-gray-400">Loser(s) with the lowest score will pay this push-up tax</p>
+              <p className="text-xs text-gray-400">
+                {isPayPerMiss
+                  ? "Max push-ups for 0/3. Every made shot cuts the tax by a third."
+                  : "Everyone below the top score pays this push-up tax"}
+              </p>
             </div>
           </div>
 
@@ -335,8 +372,41 @@ export default function NewGamePage() {
           </div>
         </div>
 
-        {/* 4 Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* GAME MODE */}
+        <div className="grid grid-cols-2 gap-3">
+          {gameModeOptions.map((opt) => {
+            const isSelected = gameMode === opt.mode;
+            return (
+              <button
+                key={opt.mode}
+                type="button"
+                onClick={() => handleSelectGameMode(opt.mode)}
+                className={`rounded-2xl p-4 text-left transition-all ${
+                  isSelected
+                    ? "border-2 border-hoop-orange bg-hoop-orange/15 ring-1 ring-hoop-orange/40"
+                    : "border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06]"
+                }`}
+              >
+                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Game Mode</p>
+                <p className="text-base sm:text-lg font-black uppercase tracking-tight text-white">{opt.title}</p>
+                <p className="mt-1 text-[11px] sm:text-xs text-gray-400 leading-snug">{opt.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {isPayPerMiss && (
+          <div className="rounded-2xl border border-hoop-orange/30 bg-hoop-orange/10 p-3 text-xs text-gray-200">
+            <p className="font-black uppercase tracking-wider text-hoop-orange mb-1">How {punishmentAmount} works</p>
+            <p>
+              0/3 → {punishmentAmount} · 1/3 → {(punishmentAmount * 2) / 3} · 2/3 → {punishmentAmount / 3} · 3/3 → 0
+              push-ups. Top scorer pays nothing. Stats are tracked separately from Classic.
+            </p>
+          </div>
+        )}
+
+        {/* Punishment Cards Grid */}
+        <div className={`grid gap-3 ${isPayPerMiss ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}>
           {punishmentPresets.map((opt) => {
             const isSelected = !isCustomPunishment && punishmentAmount === opt.amount;
             return (
@@ -377,7 +447,8 @@ export default function NewGamePage() {
             );
           })}
 
-          {/* CUSTOM CARD */}
+          {/* CUSTOM CARD (Classic only) */}
+          {!isPayPerMiss && (
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
@@ -413,11 +484,12 @@ export default function NewGamePage() {
               </p>
             </div>
           </motion.button>
+          )}
         </div>
 
         {/* CUSTOM CONTROLLER PANEL */}
         <AnimatePresence>
-          {isCustomPunishment && (
+          {isCustomPunishment && !isPayPerMiss && (
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}

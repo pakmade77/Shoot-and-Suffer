@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { GameModeToggle } from "@/components/ui/GameModeToggle";
+import type { GameMode } from "@/lib/calculations";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Trophy, Dumbbell, Flame, Sparkles, User, Award } from "lucide-react";
@@ -26,16 +28,17 @@ interface LeaderboardItem {
 
 export default function LeaderboardPage() {
   const [timeframe, setTimeframe] = useState<Timeframe>("today");
+  const [gameMode, setGameMode] = useState<GameMode>("classic");
   const [activeTab, setActiveTab] = useState<"championship" | "pushups">("championship");
   const [loading, setLoading] = useState(true);
   const [championship, setChampionship] = useState<LeaderboardItem[]>([]);
   const [pushupKings, setPushupKings] = useState<LeaderboardItem[]>([]);
   const [summary, setSummary] = useState({ totalGames: 0, totalPushups: 0, activePlayers: 0 });
 
-  const fetchLeaderboard = useCallback(async (tf: Timeframe) => {
+  const fetchLeaderboard = useCallback(async (tf: Timeframe, mode: GameMode) => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/leaderboard?timeframe=${tf}`);
+      const res = await fetch(`/api/leaderboard?timeframe=${tf}&mode=${mode}`);
       if (res.ok) {
         const data = await res.json();
         setChampionship(data.championship || []);
@@ -50,8 +53,8 @@ export default function LeaderboardPage() {
   }, []);
 
   useEffect(() => {
-    fetchLeaderboard(timeframe);
-  }, [timeframe, fetchLeaderboard]);
+    fetchLeaderboard(timeframe, gameMode);
+  }, [timeframe, gameMode, fetchLeaderboard]);
 
   const timeframeTabs: { key: Timeframe; label: string }[] = [
     { key: "today", label: "TODAY" },
@@ -73,6 +76,8 @@ export default function LeaderboardPage() {
           </p>
         </div>
 
+        <div className="flex flex-col items-start md:items-end gap-2">
+        <GameModeToggle value={gameMode} onChange={setGameMode} />
         {/* TIMEFRAME PILL SWITCHER */}
         <div className="inline-flex rounded-2xl bg-surface p-1.5 border border-white/10 overflow-x-auto">
           {timeframeTabs.map((t) => {
@@ -92,6 +97,7 @@ export default function LeaderboardPage() {
               </button>
             );
           })}
+        </div>
         </div>
       </div>
 

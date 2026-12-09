@@ -7,6 +7,8 @@ export interface GameSetupData {
   }>;
   punishmentAmount: number;
   shootingMode: "round_by_round" | "consecutive";
+  /** Scoring mode; missing on setups saved before Pay Per Miss existed (treated as classic). */
+  gameMode?: "classic" | "pay_per_miss";
 }
 
 let inMemoryGameSetup: GameSetupData | null = null;

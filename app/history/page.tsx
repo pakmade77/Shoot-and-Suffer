@@ -23,6 +23,7 @@ interface GameRecord {
   id: string;
   playedAt: string;
   punishmentAmount: number;
+  mode?: string;
   gamePlayers: Array<{
     id: string;
     playerId: string;
@@ -187,6 +188,11 @@ export default function HistoryPage() {
                     <span className="text-rose-400 font-bold">
                       {game.punishmentAmount} Push-ups tax
                     </span>
+                    {game.mode === "pay_per_miss" && (
+                      <span className="rounded-full border border-hoop-orange/40 bg-hoop-orange/15 px-2 py-0.5 text-[10px] font-black uppercase text-hoop-orange">
+                        Pay Per Miss
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -317,6 +323,7 @@ export default function HistoryPage() {
           gameId={editingGame.id}
           initialPlayers={editingGame.gamePlayers}
           initialPunishment={editingGame.punishmentAmount}
+          gameMode={editingGame.mode}
           adminPin={verifiedAdminPin}
           onSuccess={() => {
             setEditingGame(null);

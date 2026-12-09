@@ -14,7 +14,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
-import { calculateGameResults, ShotInput } from "@/lib/calculations";
+import { calculateGameResults, parseGameMode, PAY_PER_MISS_PRESETS, ShotInput } from "@/lib/calculations";
 import { sounds } from "@/lib/sound";
 
 interface EditGameModalProps {
@@ -39,6 +39,7 @@ interface EditGameModalProps {
     };
   }>;
   initialPunishment: number;
+  gameMode?: string;
   adminPin: string;
   onSuccess: () => void;
   onClose: () => void;
@@ -49,11 +50,13 @@ export function EditGameModal({
   gameId,
   initialPlayers,
   initialPunishment,
+  gameMode,
   adminPin,
   onSuccess,
   onClose,
 }: EditGameModalProps) {
   const [shotsState, setShotsState] = useState<ShotInput[]>([]);
+  const mode = parseGameMode(gameMode);
   const [punishmentAmount, setPunishmentAmount] = useState<number>(initialPunishment || 10);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,11 +97,11 @@ export function EditGameModal({
   const previewResults = useMemo(() => {
     if (shotsState.length === 0) return [];
     try {
-      return calculateGameResults(shotsState, punishmentAmount);
+      return calculateGameResults(shotsState, punishmentAmount, undefined, mode);
     } catch {
       return [];
     }
-  }, [shotsState, punishmentAmount]);
+  }, [shotsState, punishmentAmount, mode]);
 
   if (!isOpen) return null;
 
@@ -196,7 +199,7 @@ export function EditGameModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {[5, 10, 15].map((amt) => {
+            {(mode === "pay_per_miss" ? PAY_PER_MISS_PRESETS : [5, 10, 15]).map((amt) => {
               const isSelected = punishmentAmount === amt;
               return (
                 <button

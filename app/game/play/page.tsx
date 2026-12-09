@@ -28,6 +28,7 @@ import {
   getGameProgress,
   clearGameProgress,
 } from "@/lib/gameSession";
+import { GameMode, GAME_MODE_LABELS, getLoserPushups } from "@/lib/calculations";
 
 interface PlayerSetup {
   id: string;
@@ -48,6 +49,7 @@ export default function PlayGamePage() {
   const [players, setPlayers] = useState<PlayerSetup[]>([]);
   const [punishmentAmount, setPunishmentAmount] = useState<number>(10);
   const [shootingMode, setShootingMode] = useState<"round_by_round" | "consecutive">("round_by_round");
+  const [gameMode, setGameMode] = useState<GameMode>("classic");
 
   // In Consecutive mode: index of active player
   const [playerIndex, setPlayerIndex] = useState<number>(0);
@@ -68,6 +70,7 @@ export default function PlayGamePage() {
   const [showSuddenDeathModal, setShowSuddenDeathModal] = useState<boolean>(false);
   const [suddenDeathAlertMessage, setSuddenDeathAlertMessage] = useState<string | null>(null);
   const [showExitConfirm, setShowExitConfirm] = useState<boolean>(false);
+  const [showFinishConfirm, setShowFinishConfirm] = useState<boolean>(false);
   const [progressRestored, setProgressRestored] = useState<boolean>(false);
 
   useEffect(() => {
@@ -76,6 +79,7 @@ export default function PlayGamePage() {
       if (setup && setup.players && Array.isArray(setup.players) && setup.players.length > 0) {
         setPlayers(setup.players);
         setPunishmentAmount(setup.punishmentAmount || 10);
+        setGameMode(setup.gameMode === "pay_per_miss" ? "pay_per_miss" : "classic");
         if (setup.shootingMode === "consecutive" || setup.shootingMode === "round_by_round") {
           setShootingMode(setup.shootingMode);
         }
@@ -208,6 +212,30 @@ export default function PlayGamePage() {
     suddenDeathPlayerIndex,
     suddenDeathShots,
   ]);
+  // Keep screen awake while playing (best effort)
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    const request = async () => {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> };
+        };
+        if (nav.wakeLock) lock = await nav.wakeLock.request("screen");
+      } catch {
+        // Ignore
+      }
+    };
+    request();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") request();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+
   if (players.length === 0 || playerShots.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center text-gray-400">
@@ -318,7 +346,8 @@ export default function PlayGamePage() {
       sounds.playClick();
       setPlayerIndex((prev) => prev + 1);
     } else {
-      await checkCompletionOrSuddenDeath();
+      sounds.playClick();
+      setShowFinishConfirm(true);
     }
   };
 
@@ -344,7 +373,8 @@ export default function PlayGamePage() {
       setCurrentRound((prev) => (prev + 1) as 1 | 2 | 3);
       setRoundPlayerIndex(0);
     } else {
-      await checkCompletionOrSuddenDeath();
+      sounds.playClick();
+      setShowFinishConfirm(true);
     }
   };
 
@@ -440,6 +470,7 @@ export default function PlayGamePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           punishmentAmount,
+          gameMode,
           shots: formattedShots,
           suddenDeath: suddenDeathData,
         }),
@@ -535,6 +566,76 @@ export default function PlayGamePage() {
 
   return (
     <div className="max-w-xl mx-auto space-y-6 animate-in fade-in duration-300">
+      {/* FINISH CONFIRM MODAL WITH STANDINGS */}
+      <AnimatePresence>
+        {showFinishConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/80 backdrop-blur-md"
+              onClick={() => setShowFinishConfirm(false)}
+            />
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              className="relative z-10 w-full max-w-sm rounded-3xl border border-white/10 bg-surface p-6 shadow-2xl space-y-4"
+            >
+              <div className="text-center">
+                <h3 className="text-xl font-black uppercase text-white">Selesaikan game?</h3>
+                <p className="text-xs text-gray-400 mt-1">Cek skor sementara sebelum disimpan.</p>
+              </div>
+              <ul className="space-y-2">
+                {players
+                  .map((p, i) => ({ p, score: getPlayerScore(playerShots[i]) }))
+                  .sort((a, b) => b.score - a.score)
+                  .map(({ p, score }, _i, all) => {
+                    const topScore = all[0]?.score ?? 0;
+                    const isTop = score === topScore && topScore > 0;
+                    return (
+                      <li
+                        key={p.id}
+                        className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm"
+                      >
+                        <span className="font-bold text-white">{p.name}</span>
+                        <span className="flex items-center gap-3">
+                          {gameMode === "pay_per_miss" && !isTop && topScore > 0 && (
+                            <span className="text-xs font-bold text-victim-red">
+                              {getLoserPushups(gameMode, punishmentAmount, score)} push-ups
+                            </span>
+                          )}
+                          <span className="font-black text-hoop-orange">{score}/3</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+              </ul>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowFinishConfirm(false)}
+                  className="rounded-2xl border border-white/10 bg-white/5 py-3 text-sm font-black uppercase text-gray-200 hover:bg-white/10"
+                >
+                  Cek Lagi
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setShowFinishConfirm(false);
+                    await checkCompletionOrSuddenDeath();
+                  }}
+                  className="rounded-2xl bg-gradient-to-r from-hoop-orange to-hoop-amber py-3 text-sm font-black uppercase text-white shadow-lg"
+                >
+                  Selesai
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* EXIT CONFIRM MODAL */}
       <AnimatePresence>
         {showExitConfirm && (
@@ -714,7 +815,9 @@ export default function PlayGamePage() {
           {/* Punishment Badge */}
           <span className="text-xs font-black text-victim-red bg-victim-red/10 border border-victim-red/20 px-3 py-1.5 rounded-full flex items-center gap-1">
             <Dumbbell className="w-3.5 h-3.5" />
-            {punishmentAmount} Push-ups
+            {gameMode === "pay_per_miss"
+              ? `${GAME_MODE_LABELS.pay_per_miss} · max ${punishmentAmount}`
+              : `${punishmentAmount} Push-ups`}
           </span>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { calculateGameResults, ShotInput } from "@/lib/calculations";
+import { calculateGameResults, parseGameMode, PAY_PER_MISS_PRESETS, ShotInput } from "@/lib/calculations";
 
 import { verifyAdminPin as verifyPin } from "@/lib/adminPin";
 
@@ -62,14 +62,22 @@ export async function PUT(
     }
 
     const validPunishments = [5, 10, 15];
-    const finalPunishment = validPunishments.includes(Number(punishmentAmount))
+    let finalPunishment = validPunishments.includes(Number(punishmentAmount))
       ? Number(punishmentAmount)
       : Number(punishmentAmount) > 0
       ? Number(punishmentAmount)
       : 10;
 
-    // Recalculate results
-    const calculatedResults = calculateGameResults(shots, finalPunishment);
+    // Recalculate results using the game's own mode
+    const existingGame = await db.game.findUnique({ where: { id }, select: { mode: true } });
+    if (!existingGame) {
+      return NextResponse.json({ error: "Game record not found" }, { status: 404 });
+    }
+    const mode = parseGameMode(existingGame.mode);
+    if (mode === "pay_per_miss" && !PAY_PER_MISS_PRESETS.includes(finalPunishment)) {
+      finalPunishment = PAY_PER_MISS_PRESETS[0];
+    }
+    const calculatedResults = calculateGameResults(shots, finalPunishment, undefined, mode);
 
     // Update Game & GamePlayers in a single transaction
     const updatedGame = await db.$transaction(async (tx) => {

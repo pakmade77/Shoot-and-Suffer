@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback, use } from "react";
+import { GameModeToggle } from "@/components/ui/GameModeToggle";
+import type { GameMode } from "@/lib/calculations";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -53,11 +55,12 @@ export default function PlayerDetailPage({
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [gameHistory, setGameHistory] = useState<PlayerGameItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [gameMode, setGameMode] = useState<GameMode>("classic");
 
   const fetchPlayer = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/players/${id}`);
+      const res = await fetch(`/api/players/${id}?mode=${gameMode}`);
       if (res.ok) {
         const data = await res.json();
         setStats(data.stats);
@@ -69,7 +72,7 @@ export default function PlayerDetailPage({
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, gameMode]);
 
   useEffect(() => {
     fetchPlayer();
@@ -111,6 +114,8 @@ export default function PlayerDetailPage({
           ✨ 3D Holographic Card Active
         </span>
       </div>
+
+      <GameModeToggle value={gameMode} onChange={setGameMode} />
 
       {/* PLAYER HERO SHOWCASE WITH 3D HOLO CARD */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">

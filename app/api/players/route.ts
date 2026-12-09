@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { parseGameMode } from "@/lib/calculations";
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const activeOnly = searchParams.get("active") === "true";
+    const mode = parseGameMode(searchParams.get("mode"));
 
     const players = await db.player.findMany({
       where: activeOnly ? { active: true } : undefined,
       include: {
         gamePlayers: {
+          where: { game: { mode } },
           include: {
             game: true,
           },

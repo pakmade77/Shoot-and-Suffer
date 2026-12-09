@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { calculateAchievements, PlayerStats } from "@/lib/calculations";
+import { calculateAchievements, parseGameMode, PlayerStats } from "@/lib/calculations";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params;
+    const mode = parseGameMode(new URL(req.url).searchParams.get("mode"));
 
     const player = await db.player.findUnique({
       where: { id },
       include: {
         gamePlayers: {
+          where: { game: { mode } },
           include: {
             game: {
               include: {
@@ -131,6 +133,7 @@ export async function GET(
         gameId: gp.game.id,
         playedAt: gp.game.playedAt,
         punishmentAmount: gp.game.punishmentAmount,
+        mode: gp.game.mode,
         shot1: gp.shot1,
         shot2: gp.shot2,
         shot3: gp.shot3,

@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { calculateGameResults, ShotInput, SuddenDeathInput } from "@/lib/calculations";
+import {
+  calculateGameResults,
+  parseGameMode,
+  PAY_PER_MISS_PRESETS,
+  ShotInput,
+  SuddenDeathInput,
+} from "@/lib/calculations";
 
 export async function GET(req: NextRequest) {
   try {
@@ -30,11 +36,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { punishmentAmount = 10, shots, suddenDeath } = body as {
+    const { punishmentAmount = 10, shots, suddenDeath, gameMode } = body as {
       punishmentAmount?: number;
       shots: ShotInput[];
       suddenDeath?: SuddenDeathInput;
+      gameMode?: string;
     };
+    const mode = parseGameMode(gameMode);
 
     if (!shots || !Array.isArray(shots) || shots.length < 1) {
       return NextResponse.json(
@@ -44,10 +52,13 @@ export async function POST(req: NextRequest) {
     }
 
     const parsedPunishment = parseInt(String(punishmentAmount), 10);
-    const finalPunishment =
+    let finalPunishment =
       !isNaN(parsedPunishment) && parsedPunishment > 0 && parsedPunishment <= 500
         ? parsedPunishment
         : 10;
+    if (mode === "pay_per_miss" && !PAY_PER_MISS_PRESETS.includes(finalPunishment)) {
+      finalPunishment = PAY_PER_MISS_PRESETS[0];
+    }
 
     // Validate player existence
     const playerIds = shots.map((s) => s.playerId);
@@ -71,13 +82,14 @@ export async function POST(req: NextRequest) {
     }
 
     // Calculate winners, losers, ranks, and pushups
-    const calculatedResults = calculateGameResults(shots, finalPunishment, suddenDeath);
+    const calculatedResults = calculateGameResults(shots, finalPunishment, suddenDeath, mode);
 
     // Save Game and GamePlayers in a transaction
     const newGame = await db.$transaction(async (tx) => {
       const game = await tx.game.create({
         data: {
           punishmentAmount: finalPunishment,
+          mode,
           playedAt: new Date(),
         },
       });

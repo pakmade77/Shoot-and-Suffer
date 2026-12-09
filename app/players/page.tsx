@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { GameModeToggle } from "@/components/ui/GameModeToggle";
+import type { GameMode } from "@/lib/calculations";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -68,11 +70,12 @@ export default function PlayersPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [gameMode, setGameMode] = useState<GameMode>("classic");
 
   const fetchPlayers = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/players");
+      const res = await fetch(`/api/players?mode=${gameMode}`);
       if (res.ok) {
         const data = await res.json();
         setPlayers(data);
@@ -82,7 +85,7 @@ export default function PlayersPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [gameMode]);
 
   useEffect(() => {
     fetchPlayers();
@@ -255,6 +258,9 @@ export default function PlayersPage() {
           <p className="text-sm text-gray-400 mt-1">
             Manage your office shooters, profile pictures, nicknames, and punishment records.
           </p>
+          <div className="mt-3">
+            <GameModeToggle value={gameMode} onChange={setGameMode} />
+          </div>
         </div>
 
         <button
