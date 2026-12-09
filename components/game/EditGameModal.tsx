@@ -14,7 +14,13 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
-import { calculateGameResults, parseGameMode, PAY_PER_MISS_PRESETS, ShotInput } from "@/lib/calculations";
+import {
+  calculateGameResults,
+  getEditSuddenDeath,
+  parseGameMode,
+  PAY_PER_MISS_PRESETS,
+  ShotInput,
+} from "@/lib/calculations";
 import { sounds } from "@/lib/sound";
 
 interface EditGameModalProps {
@@ -97,11 +103,12 @@ export function EditGameModal({
   const previewResults = useMemo(() => {
     if (shotsState.length === 0) return [];
     try {
-      return calculateGameResults(shotsState, punishmentAmount, undefined, mode);
+      const suddenDeath = getEditSuddenDeath(initialPlayers, shotsState);
+      return calculateGameResults(shotsState, punishmentAmount, suddenDeath, mode);
     } catch {
       return [];
     }
-  }, [shotsState, punishmentAmount, mode]);
+  }, [shotsState, punishmentAmount, mode, initialPlayers]);
 
   if (!isOpen) return null;
 

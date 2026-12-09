@@ -20,8 +20,10 @@ import { PlayerShuffleModal } from "@/components/game/PlayerShuffleModal";
 import { AdminPinModal } from "@/components/game/AdminPinModal";
 import { EditGameModal } from "@/components/game/EditGameModal";
 import { PushupProofModal } from "@/components/game/PushupProofModal";
+import { PushupCounterModal } from "@/components/game/PushupCounterModal";
 import { sounds } from "@/lib/sound";
 import { formatDate } from "@/lib/utils";
+import { GameModeIcon } from "@/components/ui/GameModeIcon";
 import { isSessionAdminVerified, getClientAdminPin } from "@/lib/auth";
 import { saveGameSetup } from "@/lib/gameSession";
 import { Camera } from "lucide-react";
@@ -65,6 +67,30 @@ export default function GameResultPage({
 
   // Push-up Proof Modal
   const [selectedProofLoser, setSelectedProofLoser] = useState<GameDetail["gamePlayers"][0] | null>(null);
+  // Live push-up counter
+  const [counterLoser, setCounterLoser] = useState<GameDetail["gamePlayers"][0] | null>(null);
+
+  const markPushupsPaid = useCallback(
+    async (playerId: string) => {
+      const res = await fetch(`/api/games/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId, pushupsCompleted: true }),
+      });
+      if (!res.ok) throw new Error("Failed to mark push-ups as paid");
+      setGame((prev) =>
+        prev
+          ? {
+              ...prev,
+              gamePlayers: prev.gamePlayers.map((gp) =>
+                gp.playerId === playerId ? { ...gp, pushupsCompleted: true } : gp
+              ),
+            }
+          : prev
+      );
+    },
+    [id]
+  );
 
   // Admin Edit Modal States
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
@@ -243,7 +269,8 @@ export default function GameResultPage({
           {losers.length > 1 ? "The Push-up Crew" : "Today's Victim"}
         </div>
         {game.mode === "pay_per_miss" && (
-          <p className="text-xs font-bold text-hoop-orange">
+          <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-hoop-orange">
+            <GameModeIcon mode="pay_per_miss" />
             Pay Per Miss · {game.punishmentAmount / 3} push-ups per missed shot
           </p>
         )}
@@ -285,6 +312,26 @@ export default function GameResultPage({
                     <Dumbbell className="w-3.5 h-3.5 text-victim-red" />
                     <span>+{loser.pushupAmount} Push-ups</span>
                   </div>
+
+                  {/* LIVE PUSH-UP COUNTER */}
+                  {loser.pushupAmount > 0 &&
+                    (loser.pushupsCompleted ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-black uppercase tracking-wider text-emerald-300">
+                        ✓ Lunas
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sounds.playClick();
+                          setCounterLoser(loser);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-victim-red to-rose-500 hover:brightness-110 px-3 py-2 text-xs font-black uppercase tracking-wider text-white shadow-md shadow-victim-red/30 active:scale-95 transition-all"
+                      >
+                        <Dumbbell className="w-3.5 h-3.5" />
+                        <span>Mulai Push-up 💪</span>
+                      </button>
+                    ))}
 
                   {/* FOTO BUKTI PUSH-UP BUTTON */}
                   <button
@@ -448,6 +495,17 @@ export default function GameResultPage({
         onSuccess={handlePinSuccess}
         onClose={() => setIsPinModalOpen(false)}
       />
+
+      {/* LIVE PUSH-UP COUNTER MODAL */}
+      {counterLoser && (
+        <PushupCounterModal
+          isOpen={Boolean(counterLoser)}
+          playerName={counterLoser.player.name}
+          total={counterLoser.pushupAmount}
+          onComplete={() => markPushupsPaid(counterLoser.playerId)}
+          onClose={() => setCounterLoser(null)}
+        />
+      )}
 
       {/* EDIT GAME MODAL */}
       {game && (

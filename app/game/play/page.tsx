@@ -29,6 +29,7 @@ import {
   clearGameProgress,
 } from "@/lib/gameSession";
 import { GameMode, GAME_MODE_LABELS, getLoserPushups } from "@/lib/calculations";
+import { GameModeIcon } from "@/components/ui/GameModeIcon";
 
 interface PlayerSetup {
   id: string;
@@ -175,7 +176,7 @@ export default function PlayGamePage() {
   useEffect(() => {
     if (currentPlayer?.name) {
       if (isSuddenDeath) {
-        sounds.voiceAnnounce(`Sudden Death round ${suddenDeathRound}! ${currentPlayer.name}, make this shot!`);
+        sounds.announceSuddenDeathTurn(suddenDeathRound, currentPlayer.name);
       } else if (shootingMode === "round_by_round") {
         sounds.announceTurn(currentPlayer.name, currentRound);
       } else {
@@ -814,7 +815,11 @@ export default function PlayGamePage() {
 
           {/* Punishment Badge */}
           <span className="text-xs font-black text-victim-red bg-victim-red/10 border border-victim-red/20 px-3 py-1.5 rounded-full flex items-center gap-1">
-            <Dumbbell className="w-3.5 h-3.5" />
+            {gameMode === "pay_per_miss" ? (
+              <GameModeIcon mode="pay_per_miss" />
+            ) : (
+              <Dumbbell className="w-3.5 h-3.5" />
+            )}
             {gameMode === "pay_per_miss"
               ? `${GAME_MODE_LABELS.pay_per_miss} · max ${punishmentAmount}`
               : `${punishmentAmount} Push-ups`}
@@ -999,6 +1004,15 @@ export default function PlayGamePage() {
               ) : (
                 <>
                   Total: <strong className="text-white text-base">{getPlayerScore(currentShots)}</strong> / 3 PTS
+                  {gameMode === "pay_per_miss" && (
+                    <span className="block mt-0.5 text-[11px] text-rose-400">
+                      Tagihan:{" "}
+                      <strong className="text-base">
+                        {getLoserPushups(gameMode, punishmentAmount, getPlayerScore(currentShots))}
+                      </strong>{" "}
+                      push-up
+                    </span>
+                  )}
                 </>
               )}
             </span>
@@ -1355,6 +1369,24 @@ export default function PlayGamePage() {
                       <span className="font-black text-white min-w-[28px] text-right">
                         {score} pts
                       </span>
+
+                      {/* Pay Per Miss: push-ups owed if not the top scorer; drops with every make */}
+                      {gameMode === "pay_per_miss" &&
+                        (() => {
+                          const bill = getLoserPushups(gameMode, punishmentAmount, score);
+                          return (
+                            <span
+                              title="Push-up yang dibayar kalau tidak jadi juara"
+                              className={`min-w-[52px] text-center text-[10px] font-black px-1.5 py-0.5 rounded-md border ${
+                                bill === 0
+                                  ? "text-emerald-400 bg-emerald-500/10 border-emerald-500/30"
+                                  : "text-rose-400 bg-rose-500/10 border-rose-500/30"
+                              }`}
+                            >
+                              {bill === 0 ? "LUNAS" : `💪 ${bill}`}
+                            </span>
+                          );
+                        })()}
                     </>
                   )}
                 </div>

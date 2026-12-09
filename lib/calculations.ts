@@ -142,6 +142,29 @@ export function calculateGameResults(
   });
 }
 
+/**
+ * Sudden death is not stored separately: a sudden-death winner is saved with
+ * totalScore = regular hits + 1. When a game is edited, re-apply that outcome
+ * as long as the edited regular shots still leave everyone at 0/3 (the only
+ * case where sudden death happens). Otherwise the edited shots decide normally.
+ */
+export function getEditSuddenDeath(
+  storedPlayers: Array<{ playerId: string; shot1: boolean; shot2: boolean; shot3: boolean; totalScore: number }>,
+  editedShots: ShotInput[]
+): SuddenDeathInput | undefined {
+  const hits = (s: { shot1: boolean; shot2: boolean; shot3: boolean }) =>
+    (s.shot1 ? 1 : 0) + (s.shot2 ? 1 : 0) + (s.shot3 ? 1 : 0);
+  if (editedShots.some((s) => hits(s) > 0)) return undefined;
+  const makers = storedPlayers.filter((p) => p.totalScore > hits(p)).map((p) => p.playerId);
+  if (makers.length === 0) return undefined;
+  const makerSet = new Set(makers);
+  return {
+    round: 1,
+    makers,
+    missers: editedShots.map((s) => s.playerId).filter((id) => !makerSet.has(id)),
+  };
+}
+
 export type Timeframe = "today" | "week" | "month" | "all";
 
 export function getTimeframeDateRange(timeframe: Timeframe): Date | null {
@@ -296,6 +319,59 @@ export function calculateAchievements(stats: PlayerStats, gameHistory: Array<{ i
       description: "Played 50+ coffee break games",
       unlocked: isOfficeLegend,
       progress: `${stats.totalGames}/50 games`,
+    },
+  ];
+}
+
+/**
+ * Extra achievements shown on a player's Pay Per Miss profile.
+ * gameHistory must contain only Pay Per Miss games.
+ */
+export function calculatePayPerMissAchievements(
+  gameHistory: Array<{
+    isLoser: boolean;
+    pushupAmount: number;
+    shot1: boolean;
+    shot2: boolean;
+    shot3: boolean;
+    game: { punishmentAmount: number };
+  }>
+): Achievement[] {
+  // Discount Hunter: push-ups saved by making shots while losing
+  const saved = gameHistory.reduce(
+    (sum, g) => sum + (g.isLoser ? Math.max(0, g.game.punishmentAmount - g.pushupAmount) : 0),
+    0
+  );
+
+  // Full Price: 3 Pay Per Miss games in a row with 0/3 (paying the full tax)
+  let maxZeroStreak = 0;
+  let zeroStreak = 0;
+  for (const g of gameHistory) {
+    const hits = (g.shot1 ? 1 : 0) + (g.shot2 ? 1 : 0) + (g.shot3 ? 1 : 0);
+    if (g.isLoser && hits === 0) {
+      zeroStreak++;
+      maxZeroStreak = Math.max(maxZeroStreak, zeroStreak);
+    } else {
+      zeroStreak = 0;
+    }
+  }
+
+  return [
+    {
+      id: "discount_hunter",
+      title: "🏷️ DISCOUNT HUNTER",
+      icon: "🏷️",
+      description: "Save 50+ push-ups by making shots in Pay Per Miss",
+      unlocked: saved >= 50,
+      progress: `${saved}/50 push-ups saved`,
+    },
+    {
+      id: "full_price",
+      title: "💸 FULL PRICE",
+      icon: "💸",
+      description: "Pay the full tax (0/3) in 3 Pay Per Miss games in a row",
+      unlocked: maxZeroStreak >= 3,
+      progress: `Worst streak: ${maxZeroStreak}/3`,
     },
   ];
 }

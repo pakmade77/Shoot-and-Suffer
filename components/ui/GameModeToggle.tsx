@@ -1,6 +1,7 @@
 "use client";
 
 import { GameMode, GAME_MODE_LABELS } from "@/lib/calculations";
+import { GameModeIcon } from "@/components/ui/GameModeIcon";
 
 const MODES: GameMode[] = ["classic", "pay_per_miss"];
 
@@ -21,12 +22,13 @@ export function GameModeToggle({
             key={mode}
             type="button"
             onClick={() => onChange(mode)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap ${
               isSelected
                 ? "bg-hoop-amber text-black shadow-md shadow-hoop-amber/30"
                 : "text-gray-400 hover:text-white"
             }`}
           >
+            <GameModeIcon mode={mode} />
             {GAME_MODE_LABELS[mode]}
           </button>
         );

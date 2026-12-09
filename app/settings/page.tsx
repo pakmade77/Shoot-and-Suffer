@@ -17,6 +17,7 @@ import {
   Palette,
 } from "lucide-react";
 import { sounds } from "@/lib/sound";
+import { VoiceSettingsPanel } from "@/components/ui/VoiceSettingsPanel";
 import { THEME_OPTIONS, ThemeId, applyTheme, getStoredTheme } from "@/lib/theme";
 import { AdminPinModal } from "@/components/game/AdminPinModal";
 import { isSessionAdminVerified, getClientAdminPin } from "@/lib/auth";
@@ -70,7 +71,7 @@ export default function SettingsPage() {
     const next = sounds.toggleVoice();
     setVoiceEnabled(next);
     if (next) {
-      sounds.voiceAnnounce("Voice Announcer enabled!");
+      sounds.announceVoiceActive();
     }
   };
 
@@ -470,6 +471,9 @@ export default function SettingsPage() {
               />
             </button>
           </div>
+
+          {/* Voice language, voice & speed */}
+          <VoiceSettingsPanel />
 
           {/* Sound & Voice Effect Previews */}
           <div className="pt-2">

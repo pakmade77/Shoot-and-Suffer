@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { calculateAchievements, parseGameMode, PlayerStats } from "@/lib/calculations";
+import {
+  calculateAchievements,
+  calculatePayPerMissAchievements,
+  parseGameMode,
+  PlayerStats,
+} from "@/lib/calculations";
 
 export async function GET(
   req: NextRequest,
@@ -115,7 +120,10 @@ export async function GET(
       maxWinStreak,
     };
 
-    const achievements = calculateAchievements(stats, player.gamePlayers);
+    const achievements = [
+      ...calculateAchievements(stats, player.gamePlayers),
+      ...(mode === "pay_per_miss" ? calculatePayPerMissAchievements(player.gamePlayers) : []),
+    ];
 
     return NextResponse.json({
       player: {

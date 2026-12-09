@@ -33,6 +33,7 @@ export async function GET() {
           gameId: string;
           playedAt: Date;
           pushupAmount: number;
+          mode: string;
         }>;
       }
     >();
@@ -61,6 +62,7 @@ export async function GET() {
         gameId: gp.game.id,
         playedAt: gp.game.playedAt,
         pushupAmount: gp.pushupAmount,
+        mode: gp.game.mode,
       });
     }
 

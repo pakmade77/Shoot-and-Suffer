@@ -45,7 +45,7 @@ export function Navbar() {
     const next = sounds.toggleVoice();
     setVoiceOn(next);
     if (next) {
-      sounds.voiceAnnounce("Voice Announcer Active!");
+      sounds.announceVoiceActive();
     }
   };
 

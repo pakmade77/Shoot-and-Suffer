@@ -18,6 +18,8 @@ import {
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { formatDateShort } from "@/lib/utils";
 import { sounds } from "@/lib/sound";
+import { GameModeToggle } from "@/components/ui/GameModeToggle";
+import type { GameMode } from "@/lib/calculations";
 
 interface LeaderboardPlayer {
   id: string;
@@ -64,12 +66,15 @@ export default function HomePage() {
   const [todayLeaderboard, setTodayLeaderboard] = useState<LeaderboardPlayer[]>([]);
   const [recentGames, setRecentGames] = useState<GameSummary[]>([]);
   const [metrics, setMetrics] = useState({ totalGames: 0, totalPushups: 0, activePlayers: 0 });
+  // null = follow the mode of the latest game; set once the user picks a mode
+  const [selectedMode, setSelectedMode] = useState<GameMode | null>(null);
+  const [shownMode, setShownMode] = useState<GameMode>("classic");
 
   const loadDashboard = useCallback(async () => {
     try {
       setLoading(true);
       const [lbRes, gamesRes] = await Promise.all([
-        fetch("/api/leaderboard?timeframe=today"),
+        fetch(`/api/leaderboard?timeframe=today&mode=${selectedMode ?? "latest"}`),
         fetch("/api/games?limit=5"),
       ]);
 
@@ -79,6 +84,7 @@ export default function HomePage() {
         setPushupKing(lbData.pushupKing);
         setTodayLeaderboard(lbData.championship || []);
         setMetrics(lbData.summary || { totalGames: 0, totalPushups: 0, activePlayers: 0 });
+        setShownMode(lbData.mode === "pay_per_miss" ? "pay_per_miss" : "classic");
       }
 
       if (gamesRes.ok) {
@@ -90,7 +96,7 @@ export default function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedMode]);
 
   useEffect(() => {
     loadDashboard();
@@ -128,6 +134,11 @@ export default function HomePage() {
               START QUICK GAME
             </Link>
           </div>
+        </div>
+
+        {/* MODE SWITCH (defaults to the latest game's mode) */}
+        <div className="relative z-10 mt-6 flex justify-center sm:justify-start">
+          <GameModeToggle value={shownMode} onChange={setSelectedMode} />
         </div>
 
         {/* QUICK STATS CHIPS */}

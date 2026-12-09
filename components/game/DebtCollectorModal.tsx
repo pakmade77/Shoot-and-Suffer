@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { sounds } from "@/lib/sound";
+import { GAME_MODE_LABELS, parseGameMode, type GameMode } from "@/lib/calculations";
+import { GameModeIcon } from "@/components/ui/GameModeIcon";
 
 interface DebtorItem {
   player: {
@@ -30,6 +32,7 @@ interface DebtorItem {
     gameId: string;
     playedAt: string;
     pushupAmount: number;
+    mode?: string;
   }>;
 }
 
@@ -209,6 +212,24 @@ export function DebtCollectorModal({
                       <p className="text-[11px] text-gray-400">
                         {d.unpaidGamesCount} Game belum push-up
                       </p>
+                      {/* Debt split per game mode */}
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {(Object.keys(GAME_MODE_LABELS) as GameMode[]).map((mode) => {
+                          const owed = d.records
+                            .filter((r) => parseGameMode(r.mode) === mode)
+                            .reduce((sum, r) => sum + r.pushupAmount, 0);
+                          if (owed === 0) return null;
+                          return (
+                            <span
+                              key={mode}
+                              className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-bold text-gray-300"
+                            >
+                              <GameModeIcon mode={mode} className="w-3 h-3" />
+                              {GAME_MODE_LABELS[mode]}: {owed}
+                            </span>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 

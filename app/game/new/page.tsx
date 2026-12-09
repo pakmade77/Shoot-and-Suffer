@@ -14,7 +14,16 @@ import {
   Sliders,
   Plus,
   Minus,
+  Coffee,
+  Flame,
+  Skull,
+  Crown,
+  Target,
+  RefreshCw,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
+import { ChoiceCard, type ChoiceAccent } from "@/components/game/ChoiceCard";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { PlayerShuffleModal } from "@/components/game/PlayerShuffleModal";
 import { sounds } from "@/lib/sound";
@@ -31,6 +40,65 @@ interface Player {
   totalGames: number;
 }
 
+/**
+ * Mini bar chart on the mode cards: push-ups a non-winner pays for 0/3, 1/3, 2/3.
+ * Classic = same full bar for everyone, Pay Per Miss = bars shrink with each make.
+ */
+function TaxBars({ mode, active }: { mode: GameMode; active: boolean }) {
+  const bars = mode === "pay_per_miss" ? [1, 2 / 3, 1 / 3, 0] : [1, 1, 1, 0];
+  const barColor = mode === "pay_per_miss" ? "bg-victim-red" : "bg-hoop-orange";
+  return (
+    <div className="flex items-end gap-2">
+      {bars.map((ratio, i) => (
+        <div key={i} className="flex flex-1 flex-col items-center gap-1">
+          <div className="flex h-10 w-full items-end overflow-hidden rounded-md bg-white/5">
+            <motion.div
+              className={`w-full rounded-md ${ratio === 0 ? "bg-emerald-500" : barColor} ${active ? "" : "opacity-50"}`}
+              initial={{ height: 0 }}
+              animate={{ height: ratio === 0 ? "12%" : `${ratio * 100}%` }}
+              transition={{ delay: 0.15 + i * 0.1, type: "spring", stiffness: 180, damping: 18 }}
+            />
+          </div>
+          <span className="text-[9px] font-black uppercase text-gray-400">
+            {i}/3{i === 3 ? (mode === "pay_per_miss" ? " · 0" : " · win") : ""}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const LAST_SETUP_KEY = "shoot_suffer_last_setup";
+
+interface LastSetup {
+  gameMode?: GameMode;
+  shootingMode?: "round_by_round" | "consecutive";
+  punishment: Partial<Record<GameMode, number>>;
+}
+
+function readLastSetup(): LastSetup {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAST_SETUP_KEY) || "{}");
+    const num = (v: unknown) => (typeof v === "number" && v > 0 && v <= 200 ? v : undefined);
+    return {
+      gameMode: raw.gameMode === "pay_per_miss" || raw.gameMode === "classic" ? raw.gameMode : undefined,
+      shootingMode:
+        raw.shootingMode === "consecutive" || raw.shootingMode === "round_by_round" ? raw.shootingMode : undefined,
+      punishment: { classic: num(raw.punishment?.classic), pay_per_miss: num(raw.punishment?.pay_per_miss) },
+    };
+  } catch {
+    return { punishment: {} };
+  }
+}
+
+function writeLastSetup(setup: LastSetup) {
+  try {
+    localStorage.setItem(LAST_SETUP_KEY, JSON.stringify(setup));
+  } catch {
+    // Ignore
+  }
+}
+
 export default function NewGamePage() {
   const router = useRouter();
   const [players, setPlayers] = useState<Player[]>([]);
@@ -40,6 +108,7 @@ export default function NewGamePage() {
   const [customAmount, setCustomAmount] = useState<number>(20);
   const [shootingMode, setShootingMode] = useState<"round_by_round" | "consecutive">("round_by_round");
   const [gameMode, setGameMode] = useState<GameMode>("classic");
+  const [lastPunishment, setLastPunishment] = useState<Partial<Record<GameMode, number>>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isShuffleModalOpen, setIsShuffleModalOpen] = useState(false);
@@ -62,19 +131,34 @@ export default function NewGamePage() {
     }
     loadPlayers();
 
-    // Load default punishment from settings
-    const storedPunishment = localStorage.getItem("shoot_suffer_default_punishment");
-    if (storedPunishment) {
-      const parsed = parseInt(storedPunishment, 10);
-      if (!isNaN(parsed) && parsed > 0) {
-        setPunishmentAmount(parsed);
-        if (![5, 10, 15].includes(parsed)) {
-          setCustomAmount(parsed);
-          setIsCustomPunishment(true);
-        }
-      }
-    }
+    // Restore the last setup (mode, format, push-ups per mode); fall back to the Settings default
+    const last = readLastSetup();
+    const storedDefault = parseInt(localStorage.getItem("shoot_suffer_default_punishment") || "", 10);
+    const classicAmount =
+      last.punishment.classic ?? (!isNaN(storedDefault) && storedDefault > 0 ? storedDefault : 10);
+    setLastPunishment({ classic: classicAmount, pay_per_miss: last.punishment.pay_per_miss });
+    if (last.shootingMode) setShootingMode(last.shootingMode);
+    const mode = last.gameMode ?? "classic";
+    setGameMode(mode);
+    applyPunishment(
+      mode,
+      mode === "pay_per_miss" ? last.punishment.pay_per_miss ?? PAY_PER_MISS_PRESETS[0] : classicAmount
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Sets the punishment, switching to the Custom card when a Classic amount isn't a preset
+  function applyPunishment(mode: GameMode, amount: number) {
+    if (mode === "pay_per_miss") {
+      setIsCustomPunishment(false);
+      setPunishmentAmount(PAY_PER_MISS_PRESETS.includes(amount) ? amount : PAY_PER_MISS_PRESETS[0]);
+      return;
+    }
+    setPunishmentAmount(amount);
+    const isCustom = ![5, 10, 15].includes(amount);
+    setIsCustomPunishment(isCustom);
+    if (isCustom) setCustomAmount(amount);
+  }
 
   const togglePlayer = (id: string) => {
     sounds.playClick();
@@ -135,6 +219,11 @@ export default function NewGamePage() {
   };
 
   const handleConfirmShuffledGame = (shuffledPlayers: Player[]) => {
+    writeLastSetup({
+      gameMode,
+      shootingMode,
+      punishment: { ...lastPunishment, [gameMode]: punishmentAmount },
+    });
     saveGameSetup({
       players: shuffledPlayers,
       punishmentAmount,
@@ -145,17 +234,29 @@ export default function NewGamePage() {
     router.push("/game/play");
   };
 
-  const classicPresets = [
-    { amount: 5, label: "5 PUSH-UPS", tag: "Light Coffee", desc: "For casual morning warmup" },
-    { amount: 10, label: "10 PUSH-UPS", tag: "Standard Tax", desc: "The office league classic" },
-    { amount: 15, label: "15 PUSH-UPS", tag: "Brutal Burn", desc: "High stakes, total arm trembling" },
+  type Preset = {
+    amount: number;
+    label: string;
+    tag: string;
+    desc: string;
+    icon: LucideIcon;
+    accent: ChoiceAccent;
+  };
+  const classicPresets: Preset[] = [
+    { amount: 5, label: "5 PUSH-UPS", tag: "Light Coffee", desc: "For casual morning warmup", icon: Coffee, accent: "emerald" },
+    { amount: 10, label: "10 PUSH-UPS", tag: "Standard Tax", desc: "The office league classic", icon: Dumbbell, accent: "amber" },
+    { amount: 15, label: "15 PUSH-UPS", tag: "Brutal Burn", desc: "High stakes, total arm trembling", icon: Flame, accent: "orange" },
   ];
-  const payPerMissTags = ["Warm Tax", "Brutal Burn", "Hospital Mode"];
-  const payPerMissPresets = PAY_PER_MISS_PRESETS.map((amount, i) => ({
+  const payPerMissStyles: Array<Pick<Preset, "tag" | "icon" | "accent">> = [
+    { tag: "Warm Tax", icon: Dumbbell, accent: "amber" },
+    { tag: "Brutal Burn", icon: Flame, accent: "orange" },
+    { tag: "Hospital Mode", icon: Skull, accent: "red" },
+  ];
+  const payPerMissPresets: Preset[] = PAY_PER_MISS_PRESETS.map((amount, i) => ({
     amount,
     label: `${amount} PUSH-UPS`,
-    tag: payPerMissTags[i] ?? "Pay Per Miss",
     desc: `${amount / 3} push-ups per missed shot`,
+    ...(payPerMissStyles[i] ?? payPerMissStyles[0]),
   }));
   const isPayPerMiss = gameMode === "pay_per_miss";
   const punishmentPresets = isPayPerMiss ? payPerMissPresets : classicPresets;
@@ -163,21 +264,39 @@ export default function NewGamePage() {
   const handleSelectGameMode = (mode: GameMode) => {
     if (mode === gameMode) return;
     sounds.playClick();
+    // Remember what was picked for the mode we're leaving, restore what was used last for the new one
+    const remembered = { ...lastPunishment, [gameMode]: punishmentAmount };
+    setLastPunishment(remembered);
     setGameMode(mode);
-    setIsCustomPunishment(false);
-    setPunishmentAmount(mode === "pay_per_miss" ? PAY_PER_MISS_PRESETS[0] : 10);
+    applyPunishment(
+      mode,
+      remembered[mode] ?? (mode === "pay_per_miss" ? PAY_PER_MISS_PRESETS[0] : 10)
+    );
   };
 
-  const gameModeOptions: Array<{ mode: GameMode; title: string; desc: string }> = [
+  const gameModeOptions: Array<{
+    mode: GameMode;
+    title: string;
+    tag: string;
+    desc: string;
+    icon: LucideIcon;
+    accent: ChoiceAccent;
+  }> = [
     {
       mode: "classic",
       title: "Classic",
+      tag: "Winner Takes All",
       desc: "Everyone except the top scorer pays the full push-up tax.",
+      icon: Crown,
+      accent: "orange",
     },
     {
       mode: "pay_per_miss",
       title: "Pay Per Miss",
+      tag: "Every Shot Counts",
       desc: "Top scorer is free. Everyone else pays only for the shots they missed.",
+      icon: Target,
+      accent: "red",
     },
   ];
 
@@ -310,12 +429,16 @@ export default function NewGamePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {players.map((player) => {
+            {players.map((player, idx) => {
               const isSelected = selectedPlayerIds.includes(player.id);
               return (
                 <motion.button
                   key={player.id}
                   type="button"
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(idx, 12) * 0.04, type: "spring", stiffness: 260, damping: 22 }}
+                  whileHover={{ y: -3, scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                   onClick={() => togglePlayer(player.id)}
                   className={`flex items-center gap-3.5 rounded-2xl p-3.5 text-left transition-all ${
@@ -326,11 +449,19 @@ export default function NewGamePage() {
                 >
                   <div className="relative flex-shrink-0">
                     <PlayerAvatar avatar={player.avatar} name={player.name} size="md" />
-                    {isSelected && (
-                      <div className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-hoop-orange text-white text-[10px] shadow-md">
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </div>
-                    )}
+                    <AnimatePresence>
+                      {isSelected && (
+                        <motion.div
+                          initial={{ scale: 0, rotate: -90 }}
+                          animate={{ scale: 1, rotate: 0 }}
+                          exit={{ scale: 0, rotate: 90 }}
+                          transition={{ type: "spring", stiffness: 500, damping: 18 }}
+                          className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-hoop-orange text-white text-[10px] shadow-md"
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" style={{ color: "#fff" }} />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-bold text-sm text-white truncate">{player.name}</p>
@@ -373,117 +504,93 @@ export default function NewGamePage() {
         </div>
 
         {/* GAME MODE */}
-        <div className="grid grid-cols-2 gap-3">
-          {gameModeOptions.map((opt) => {
-            const isSelected = gameMode === opt.mode;
-            return (
-              <button
-                key={opt.mode}
-                type="button"
-                onClick={() => handleSelectGameMode(opt.mode)}
-                className={`rounded-2xl p-4 text-left transition-all ${
-                  isSelected
-                    ? "border-2 border-hoop-orange bg-hoop-orange/15 ring-1 ring-hoop-orange/40"
-                    : "border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06]"
-                }`}
-              >
-                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Game Mode</p>
-                <p className="text-base sm:text-lg font-black uppercase tracking-tight text-white">{opt.title}</p>
-                <p className="mt-1 text-[11px] sm:text-xs text-gray-400 leading-snug">{opt.desc}</p>
-              </button>
-            );
-          })}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {gameModeOptions.map((opt, i) => (
+            <ChoiceCard
+              key={opt.mode}
+              index={i}
+              size="lg"
+              selected={gameMode === opt.mode}
+              onClick={() => handleSelectGameMode(opt.mode)}
+              icon={opt.icon}
+              accent={opt.accent}
+              tag={opt.tag}
+              title={opt.title}
+              desc={opt.desc}
+            >
+              <TaxBars mode={opt.mode} active={gameMode === opt.mode} />
+            </ChoiceCard>
+          ))}
         </div>
 
-        {isPayPerMiss && (
-          <div className="rounded-2xl border border-hoop-orange/30 bg-hoop-orange/10 p-3 text-xs text-gray-200">
-            <p className="font-black uppercase tracking-wider text-hoop-orange mb-1">How {punishmentAmount} works</p>
-            <p>
-              0/3 → {punishmentAmount} · 1/3 → {(punishmentAmount * 2) / 3} · 2/3 → {punishmentAmount / 3} · 3/3 → 0
-              push-ups. Top scorer pays nothing. Stats are tracked separately from Classic.
-            </p>
-          </div>
-        )}
-
-        {/* Punishment Cards Grid */}
-        <div className={`grid gap-3 ${isPayPerMiss ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}>
-          {punishmentPresets.map((opt) => {
-            const isSelected = !isCustomPunishment && punishmentAmount === opt.amount;
-            return (
-              <motion.button
-                key={opt.amount}
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => {
-                  sounds.playClick();
-                  setIsCustomPunishment(false);
-                  setPunishmentAmount(opt.amount);
-                }}
-                className={`relative flex flex-col justify-between rounded-2xl p-4 text-left transition-all ${
-                  isSelected
-                    ? "border-2 border-victim-red bg-victim-red/15 shadow-lg shadow-victim-red/20 ring-1 ring-victim-red/40"
-                    : "border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06]"
-                }`}
-              >
+        <AnimatePresence initial={false}>
+          {isPayPerMiss && (
+            <motion.div
+              key="ppm-info"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="rounded-2xl border border-hoop-orange/30 bg-hoop-orange/10 p-3 text-xs text-gray-200 flex items-start gap-3">
+                <motion.span
+                  animate={{ rotate: [0, 360] }}
+                  transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
+                  className="mt-0.5 flex-shrink-0"
+                >
+                  <Target className="w-5 h-5 text-hoop-orange" />
+                </motion.span>
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span
-                      className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                        isSelected
-                          ? "bg-victim-red text-white"
-                          : "bg-white/10 text-gray-400"
-                      }`}
-                    >
-                      {opt.tag}
-                    </span>
-                    {isSelected && <Dumbbell className="w-4 h-4 text-victim-red flex-shrink-0" />}
-                  </div>
-                  <p className="text-base sm:text-lg font-black uppercase tracking-tight text-white">
-                    {opt.label}
+                  <p className="font-black uppercase tracking-wider text-hoop-orange mb-1">How {punishmentAmount} works</p>
+                  <p>
+                    0/3 → {punishmentAmount} · 1/3 → {(punishmentAmount * 2) / 3} · 2/3 → {punishmentAmount / 3} · 3/3 → 0
+                    push-ups. Top scorer pays nothing. Stats are tracked separately from Classic.
                   </p>
-                  <p className="mt-1 text-[11px] sm:text-xs text-gray-400 leading-snug">{opt.desc}</p>
                 </div>
-              </motion.button>
-            );
-          })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Punishment Cards Grid (re-mounts on mode change so the cards animate in again) */}
+        <div
+          key={gameMode}
+          className={`grid gap-3 ${isPayPerMiss ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}
+        >
+          {punishmentPresets.map((opt, i) => (
+            <ChoiceCard
+              key={opt.amount}
+              index={i}
+              selected={!isCustomPunishment && punishmentAmount === opt.amount}
+              onClick={() => {
+                sounds.playClick();
+                setIsCustomPunishment(false);
+                setPunishmentAmount(opt.amount);
+              }}
+              icon={opt.icon}
+              accent={opt.accent}
+              tag={opt.tag}
+              title={opt.label}
+              desc={opt.desc}
+            />
+          ))}
 
           {/* CUSTOM CARD (Classic only) */}
           {!isPayPerMiss && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={() => {
-              sounds.playClick();
-              setIsCustomPunishment(true);
-              setPunishmentAmount(customAmount);
-            }}
-            className={`relative flex flex-col justify-between rounded-2xl p-4 text-left transition-all ${
-              isCustomPunishment
-                ? "border-2 border-victim-red bg-victim-red/15 shadow-lg shadow-victim-red/20 ring-1 ring-victim-red/40"
-                : "border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06]"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <span
-                  className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                    isCustomPunishment
-                      ? "bg-victim-red text-white"
-                      : "bg-white/10 text-gray-400"
-                  }`}
-                >
-                  Custom
-                </span>
-                <Sliders className={`w-4 h-4 flex-shrink-0 ${isCustomPunishment ? "text-victim-red" : "text-gray-400"}`} />
-              </div>
-              <p className="text-base sm:text-lg font-black uppercase tracking-tight text-white">
-                {isCustomPunishment ? `${customAmount} PUSH-UPS` : "CUSTOM"}
-              </p>
-              <p className="mt-1 text-[11px] sm:text-xs text-gray-400 leading-snug">
-                Set any custom amount
-              </p>
-            </div>
-          </motion.button>
+            <ChoiceCard
+              index={punishmentPresets.length}
+              selected={isCustomPunishment}
+              onClick={() => {
+                sounds.playClick();
+                setIsCustomPunishment(true);
+                setPunishmentAmount(customAmount);
+              }}
+              icon={Sliders}
+              accent="purple"
+              tag="Custom"
+              title={isCustomPunishment ? `${customAmount} PUSH-UPS` : "CUSTOM"}
+              desc="Set any custom amount"
+            />
           )}
         </div>
 
@@ -605,76 +712,34 @@ export default function NewGamePage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {/* OPTION 1: ROUND BY ROUND */}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
+          <ChoiceCard
+            index={0}
+            selected={shootingMode === "round_by_round"}
             onClick={() => {
               sounds.playClick();
               setShootingMode("round_by_round");
             }}
-            className={`relative flex flex-col justify-between rounded-2xl p-4 text-left transition-all ${
-              shootingMode === "round_by_round"
-                ? "border-2 border-hoop-orange bg-hoop-orange/15 shadow-lg shadow-hoop-orange/20 ring-1 ring-hoop-orange/40"
-                : "border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06]"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <span
-                  className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                    shootingMode === "round_by_round"
-                      ? "bg-hoop-orange text-white"
-                      : "bg-white/10 text-gray-400"
-                  }`}
-                >
-                  🔄 Recommended • High Drama
-                </span>
-                <span className="text-xl">🔥</span>
-              </div>
-              <p className="text-lg font-black uppercase tracking-tight text-white flex items-center gap-2">
-                Round-Robin (1 Shot per Turn)
-              </p>
-              <p className="mt-1 text-xs text-gray-400 leading-relaxed">
-                All players take 1 shot in Round 1, then rotate for Round 2 and Round 3. Classic, suspenseful, and high energy!
-              </p>
-            </div>
-          </motion.button>
+            icon={RefreshCw}
+            accent="orange"
+            tag="Recommended • High Drama"
+            title="Round-Robin (1 Shot per Turn)"
+            desc="All players take 1 shot in Round 1, then rotate for Round 2 and Round 3. Classic, suspenseful, and high energy!"
+          />
 
           {/* OPTION 2: ALL AT ONCE */}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
+          <ChoiceCard
+            index={1}
+            selected={shootingMode === "consecutive"}
             onClick={() => {
               sounds.playClick();
               setShootingMode("consecutive");
             }}
-            className={`relative flex flex-col justify-between rounded-2xl p-4 text-left transition-all ${
-              shootingMode === "consecutive"
-                ? "border-2 border-hoop-amber bg-hoop-amber/15 shadow-lg shadow-hoop-amber/20 ring-1 ring-hoop-amber/40"
-                : "border border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06]"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <span
-                  className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                    shootingMode === "consecutive"
-                      ? "bg-hoop-amber text-black"
-                      : "bg-white/10 text-gray-400"
-                  }`}
-                >
-                  ⚡ Fast &amp; Direct
-                </span>
-                <span className="text-xl">🏀</span>
-              </div>
-              <p className="text-lg font-black uppercase tracking-tight text-white flex items-center gap-2">
-                Consecutive (3 Shots in a Row)
-              </p>
-              <p className="mt-1 text-xs text-gray-400 leading-relaxed">
-                Each player takes all 3 shots consecutively before passing the ball to the next player. Fast &amp; efficient.
-              </p>
-            </div>
-          </motion.button>
+            icon={Zap}
+            accent="amber"
+            tag="Fast & Direct"
+            title="Consecutive (3 Shots in a Row)"
+            desc="Each player takes all 3 shots consecutively before passing the ball to the next player. Fast & efficient."
+          />
         </div>
       </section>
 

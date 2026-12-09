@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { sounds } from "@/lib/sound";
+import { GAME_MODE_LABELS, type GameMode } from "@/lib/calculations";
+import { GameModeIcon } from "@/components/ui/GameModeIcon";
 
 interface LeaderboardPlayer {
   id: string;
@@ -43,6 +45,7 @@ export default function TvArenaPage() {
   const [currentTime, setCurrentTime] = useState<string>("");
   const [currentDate, setCurrentDate] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
+  const [gameMode, setGameMode] = useState<GameMode>("classic");
 
   // Clock updater
   useEffect(() => {
@@ -62,9 +65,11 @@ export default function TvArenaPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const res = await fetch("/api/leaderboard?timeframe=today");
+      // TV follows the mode of the latest game automatically
+      const res = await fetch("/api/leaderboard?timeframe=today&mode=latest");
       if (res.ok) {
         const data = await res.json();
+        setGameMode(data.mode === "pay_per_miss" ? "pay_per_miss" : "classic");
         setChampion(data.todayChampion);
         setPushupKing(data.pushupKing);
         setLeaderboard(data.championship || []);
@@ -113,6 +118,10 @@ export default function TvArenaPage() {
               <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
               <span>LIVE TV ARENA SCOREBOARD</span>
             </div>
+            <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-black bg-hoop-amber px-3 py-0.5 rounded-full">
+              <GameModeIcon mode={gameMode} />
+              {GAME_MODE_LABELS[gameMode]}
+            </span>
             <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-tight text-white mt-0.5">
               SHOOT &amp; SUFFER LEAGUE
             </h1>
@@ -371,7 +380,7 @@ export default function TvArenaPage() {
             ARENA WIRE
           </span>
           <div className="animate-marquee inline-block">
-            🏀 SHOOT &amp; SUFFER COFFEE BREAK LEAGUE • SHOOT. SCORE. SURVIVE. • {summary.totalGames} GAMES PLAYED TODAY • {summary.totalPushups} PUSH-UPS PAID INTO THE FITNESS TAX • DRINK COFFEE &amp; HIT YOUR SHOTS! ☕🔥
+            🏀 SHOOT &amp; SUFFER COFFEE BREAK LEAGUE • SHOOT. SCORE. SURVIVE. • {GAME_MODE_LABELS[gameMode].toUpperCase()} MODE • {summary.totalGames} GAMES PLAYED TODAY • {summary.totalPushups} PUSH-UPS PAID INTO THE FITNESS TAX • DRINK COFFEE &amp; HIT YOUR SHOTS! ☕🔥
           </div>
         </div>
       </footer>

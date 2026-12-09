@@ -7,7 +7,16 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const timeframe = (searchParams.get("timeframe") || "all") as Timeframe;
 
-    const mode = parseGameMode(searchParams.get("mode"));
+    // "latest" follows the mode of the most recently played game (used by Home & TV Arena)
+    const requestedMode = searchParams.get("mode");
+    let mode = parseGameMode(requestedMode);
+    if (requestedMode === "latest") {
+      const latestGame = await db.game.findFirst({
+        orderBy: { playedAt: "desc" },
+        select: { mode: true },
+      });
+      mode = parseGameMode(latestGame?.mode);
+    }
 
     const startDate = getTimeframeDateRange(timeframe);
     const gameFilter = {

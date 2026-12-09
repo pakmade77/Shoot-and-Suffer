@@ -16,6 +16,7 @@ import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { AdminPinModal } from "@/components/game/AdminPinModal";
 import { EditGameModal } from "@/components/game/EditGameModal";
 import { formatDate } from "@/lib/utils";
+import { GameModeIcon } from "@/components/ui/GameModeIcon";
 import { sounds } from "@/lib/sound";
 import { isSessionAdminVerified, getClientAdminPin } from "@/lib/auth";
 
@@ -188,9 +189,15 @@ export default function HistoryPage() {
                     <span className="text-rose-400 font-bold">
                       {game.punishmentAmount} Push-ups tax
                     </span>
-                    {game.mode === "pay_per_miss" && (
-                      <span className="rounded-full border border-hoop-orange/40 bg-hoop-orange/15 px-2 py-0.5 text-[10px] font-black uppercase text-hoop-orange">
+                    {game.mode === "pay_per_miss" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-hoop-orange/40 bg-hoop-orange/15 px-2 py-0.5 text-[10px] font-black uppercase text-hoop-orange">
+                        <GameModeIcon mode="pay_per_miss" className="w-3 h-3" />
                         Pay Per Miss
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-black uppercase text-gray-400">
+                        <GameModeIcon mode="classic" className="w-3 h-3" />
+                        Classic
                       </span>
                     )}
                   </div>

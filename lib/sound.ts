@@ -1,5 +1,7 @@
 "use client";
 
+import { getVoiceSettings, langToBcp47, pickVoice, VOICE_LINES, type VoiceSettings } from "@/lib/voice";
+
 class SoundManager {
   private ctx: AudioContext | null = null;
   private enabled: boolean = true;
@@ -96,39 +98,49 @@ class SoundManager {
   }
 
   // 🎙️ Streetball Voice Announcer via Web Speech Synthesis
-  public voiceAnnounce(text: string, options?: { pitch?: number; rate?: number }) {
-    if (!this.voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  // Language, voice and speed come from Settings (see lib/voice.ts).
+  public voiceAnnounce(
+    text: string,
+    options?: { pitch?: number; rate?: number; force?: boolean; settings?: VoiceSettings }
+  ) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!this.voiceEnabled && !options?.force) return;
     try {
+      const settings = options?.settings ?? getVoiceSettings();
       window.speechSynthesis.cancel(); // Stop any pending speech
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = options?.rate ?? 1.12; // Fast and energetic streetball pace
+      utterance.rate = (options?.rate ?? 1.12) * settings.rate; // Energetic streetball pace
       utterance.pitch = options?.pitch ?? 1.05; // Slightly high hype tone
       utterance.volume = 0.9;
-      
-      // Prefer English voice for arcade punchiness, or fallback to default
-      const rawVoices = window.speechSynthesis.getVoices();
-      const voices = Array.isArray(rawVoices) ? rawVoices : [];
-      if (voices.length > 0) {
-        const preferred = voices.find(
-          (v) => v.lang && v.lang.startsWith("en") && (v.name.includes("Google") || v.name.includes("Natural") || v.name.includes("David"))
-        ) || voices[0];
-        if (preferred) utterance.voice = preferred;
+      utterance.lang = langToBcp47(settings.lang);
+      const voice = pickVoice(settings);
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
       }
-
       window.speechSynthesis.speak(utterance);
     } catch {
       // Speech synthesis not available
     }
   }
 
+  private lines() {
+    return VOICE_LINES[getVoiceSettings().lang];
+  }
+
   // 🎙️ Voice Callouts
+  public announceVoiceActive() {
+    this.voiceAnnounce(this.lines().active);
+  }
+
+  /** Plays a sample line with the given settings, even when the announcer is muted. */
+  public previewVoice(settings: VoiceSettings) {
+    this.voiceAnnounce(VOICE_LINES[settings.lang].test, { force: true, settings });
+  }
+
   public announceTurn(playerName: string, round?: number) {
     try {
-      if (round) {
-        this.voiceAnnounce(`Round ${round}! Up next: ${playerName}!`);
-      } else {
-        this.voiceAnnounce(`Next shooter: ${playerName}! Let's see it!`);
-      }
+      this.voiceAnnounce(round ? this.lines().roundTurn(round, playerName) : this.lines().nextShooter(playerName));
     } catch {
       // Ignore
     }
@@ -137,9 +149,7 @@ class SoundManager {
   public announceHit() {
     try {
       this.haptic("success");
-      const phrases = ["Swish!", "Splash!", "Nothing but net!", "Bucket!", "Pure silk!", "That's cash!"];
-      const phrase = phrases[Math.floor(Math.random() * phrases.length)];
-      this.voiceAnnounce(phrase, { rate: 1.25, pitch: 1.1 });
+      this.voiceAnnounce(this.lines().hit(), { rate: 1.25, pitch: 1.1 });
     } catch {
       // Ignore
     }
@@ -148,9 +158,7 @@ class SoundManager {
   public announceMiss() {
     try {
       this.haptic("error");
-      const phrases = ["Airball!", "Brick!", "Clank!", "Off the iron!", "No good!", "Ouch, that hurts!"];
-      const phrase = phrases[Math.floor(Math.random() * phrases.length)];
-      this.voiceAnnounce(phrase, { rate: 1.2, pitch: 0.95 });
+      this.voiceAnnounce(this.lines().miss(), { rate: 1.2, pitch: 0.95 });
     } catch {
       // Ignore
     }
@@ -159,19 +167,46 @@ class SoundManager {
   public announceSuddenDeath() {
     try {
       this.haptic("warning");
-      this.voiceAnnounce("Sudden death! All or nothing! One shot to survive!");
+      this.voiceAnnounce(this.lines().suddenDeath);
     } catch {
       // Ignore
     }
   }
 
+  public announceSuddenDeathTurn(round: number, playerName: string) {
+    this.voiceAnnounce(this.lines().suddenDeathTurn(round, playerName));
+  }
+
   public announceVictory(winnerName: string, loserName: string) {
     try {
       this.haptic("success");
-      this.voiceAnnounce(`Game over! ${winnerName} takes the crown! ${loserName} pays the push-up tax!`);
+      this.voiceAnnounce(this.lines().victory(winnerName, loserName));
     } catch {
       // Ignore
     }
+  }
+
+  // 💪 Push-up counter callouts
+  public announcePushupStart(playerName: string, total: number) {
+    this.voiceAnnounce(this.lines().pushupStart(playerName, total));
+  }
+
+  public announcePushupReady() {
+    this.voiceAnnounce(this.lines().pushupReady, { rate: 1.1 });
+  }
+
+  /** Says the rep number, plus a hype line at the halfway point / last five. */
+  public announcePushupCount(n: number, total: number) {
+    const l = this.lines();
+    let text = l.pushupCount(n);
+    if (total >= 10 && n === Math.floor(total / 2)) text += `. ${l.pushupHalf}`;
+    else if (total > 10 && n === total - 5) text += `. ${l.pushupLastFive}`;
+    this.voiceAnnounce(text, { rate: 1.3 });
+  }
+
+  public announcePushupDone(playerName: string) {
+    this.haptic("success");
+    this.voiceAnnounce(this.lines().pushupDone(playerName));
   }
 
   // 🏀 CONGRATS / SWISH SOUND: Crisp net swoosh + uplifting, sparkling triumphant chime arpeggio
