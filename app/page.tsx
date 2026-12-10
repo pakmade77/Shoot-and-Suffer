@@ -19,6 +19,8 @@ import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import { formatDateShort } from "@/lib/utils";
 import { sounds } from "@/lib/sound";
 import { GameModeToggle } from "@/components/ui/GameModeToggle";
+import { PlayerPoster } from "@/components/home/PlayerPoster";
+import { SquadPosterSection } from "@/components/home/SquadPosterSection";
 import type { GameMode } from "@/lib/calculations";
 
 interface LeaderboardPlayer {
@@ -104,56 +106,89 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      {/* HERO BANNER */}
-      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-surface via-surface-light to-surface p-6 sm:p-8 shadow-2xl">
-        <div className="absolute -top-16 -right-16 h-64 w-64 rounded-full bg-hoop-orange/15 blur-3xl" />
-        <div className="absolute -bottom-16 -left-16 h-64 w-64 rounded-full bg-hoop-amber/10 blur-3xl" />
+      {/* HERO BANNER: cinematic wall of player photos (always dark, any theme) */}
+      <section
+        className="relative isolate overflow-hidden rounded-3xl shadow-2xl min-h-[480px] sm:min-h-[460px] flex flex-col justify-end"
+        style={{ background: "#06080d", border: "1px solid rgba(255,140,40,0.25)" }}
+      >
+        <PlayerPoster />
+        <div
+          className="absolute inset-x-0 top-0 z-10 h-[3px]"
+          style={{ background: "linear-gradient(90deg, transparent, #ff6a00, #ffb347, #e11d48, transparent)" }}
+        />
 
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-hoop-orange/30 bg-hoop-orange/10 px-3 py-1 text-xs font-bold text-hoop-amber uppercase tracking-wider">
-              <Sparkles className="w-3.5 h-3.5" />
-              Coffee Break Basketball League
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white uppercase">
-              SHOOT &amp; SUFFER
-            </h1>
-            <p className="text-base sm:text-lg font-medium text-gray-300 flex items-center gap-2">
-              <span>Shoot.</span>
-              <span className="text-hoop-amber">Score.</span>
-              <span className="text-rose-400">Survive.</span>
-            </p>
-          </div>
+        <div className="relative z-10 p-6 sm:p-10 md:max-w-[58%] lg:max-w-[55%]">
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5 }}
+            className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider backdrop-blur"
+            style={{ background: "rgba(255,106,0,0.15)", border: "1px solid rgba(255,140,40,0.4)", color: "#ffb347" }}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Coffee Break Basketball League
+          </motion.div>
 
-          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-            <Link
-              href="/game/new"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-hoop-orange to-hoop-amber px-8 py-4 text-base font-black text-white shadow-xl shadow-hoop-orange/30 hover:scale-[1.03] active:scale-[0.98] transition-all"
+          <motion.h1
+            initial={{ opacity: 0, y: 30, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", stiffness: 120, damping: 14, delay: 0.1 }}
+            className="mt-3 text-5xl sm:text-7xl font-black uppercase leading-[0.9] tracking-tight"
+            style={{ color: "#fff", textShadow: "0 6px 30px rgba(0,0,0,0.8)" }}
+          >
+            Shoot &amp;
+            <span
+              className="block bg-clip-text"
+              style={{
+                backgroundImage: "linear-gradient(90deg, #ff7a1a, #ffc061 50%, #ff4d6d)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                textShadow: "none",
+              }}
             >
-              <Play className="w-5 h-5 fill-white" />
-              START QUICK GAME
-            </Link>
-          </div>
-        </div>
+              Suffer
+            </span>
+          </motion.h1>
 
-        {/* MODE SWITCH (defaults to the latest game's mode) */}
-        <div className="relative z-10 mt-6 flex justify-center sm:justify-start">
-          <GameModeToggle value={shownMode} onChange={setSelectedMode} />
-        </div>
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.35 }}
+            className="mt-3 flex items-center gap-2 text-base sm:text-xl font-bold uppercase tracking-[0.2em]"
+          >
+            <span style={{ color: "#e5e7eb" }}>Shoot.</span>
+            <span style={{ color: "#ffb347" }}>Score.</span>
+            <span style={{ color: "#fb7185" }}>Survive.</span>
+          </motion.p>
 
-        {/* QUICK STATS CHIPS */}
-        <div className="relative z-10 mt-6 grid grid-cols-3 gap-3 border-t border-white/10 pt-6">
-          <div className="rounded-xl bg-white/5 p-3 text-center">
-            <p className="text-[11px] font-bold uppercase text-gray-400">Games Today</p>
-            <p className="text-xl sm:text-2xl font-black text-white">{metrics.totalGames}</p>
+          {/* MODE SWITCH (defaults to the latest game's mode) */}
+          <div className="mt-6 flex justify-start">
+            <GameModeToggle value={shownMode} onChange={setSelectedMode} />
           </div>
-          <div className="rounded-xl bg-white/5 p-3 text-center">
-            <p className="text-[11px] font-bold uppercase text-gray-400">Push-ups Tax</p>
-            <p className="text-xl sm:text-2xl font-black text-rose-400">{metrics.totalPushups} 💪</p>
-          </div>
-          <div className="rounded-xl bg-white/5 p-3 text-center">
-            <p className="text-[11px] font-bold uppercase text-gray-400">Active Shooters</p>
-            <p className="text-xl sm:text-2xl font-black text-hoop-amber">{metrics.activePlayers} 👥</p>
+
+          {/* QUICK STATS */}
+          <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
+            {[
+              { label: "Games Today", value: `${metrics.totalGames}`, color: "#fff" },
+              { label: "Push-ups Tax", value: `${metrics.totalPushups} 💪`, color: "#fb7185" },
+              { label: "Shooters", value: `${metrics.activePlayers} 👥`, color: "#ffb347" },
+            ].map((s, i) => (
+              <motion.div
+                key={s.label}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.45 + i * 0.08 }}
+                className="rounded-2xl p-3 text-center backdrop-blur-md"
+                style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}
+              >
+                <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider" style={{ color: "#9ca3af" }}>
+                  {s.label}
+                </p>
+                <p className="text-xl sm:text-2xl font-black" style={{ color: s.color }}>
+                  {s.value}
+                </p>
+              </motion.div>
+            ))}
           </div>
         </div>
       </section>
@@ -423,6 +458,9 @@ export default function HomePage() {
           )}
         </div>
       </div>
+
+      {/* OFFICIAL SQUAD POSTER (hidden until public/images/squad-poster.jpg exists) */}
+      <SquadPosterSection />
     </div>
   );
 }
